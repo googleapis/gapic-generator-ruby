@@ -65,7 +65,7 @@ jobs:
   pqc-rest:
     if: ${{ github.repository == 'googleapis/gapic-generator-ruby' }}
     runs-on: ubuntu-latest
-    container: ruby:3.4-trixie@sha256:fb03bf4f099a4a6969e13d8be0a2783fa2c63ef44cb0aa7b9c66e0018d3794f8
+    container: ruby:3.4-trixie@sha256:673a0932dd2fbdc2cb2455c47ff32d790cefce258ee7de9a395198e70fbd8c2e
     env:
       SHOWCASE_REQUIRE_REST_PQC: "1"
     steps:
