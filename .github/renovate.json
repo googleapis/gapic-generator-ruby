@@ -59,6 +59,16 @@
         "ruby-version"
       ],
       "enabled": false
+    },
+    {
+      "description": "Manage Renovate tool constraints (constraints.ruby) manually",
+      "matchManagers": [
+        "renovate-config"
+      ],
+      "matchDepTypes": [
+        "tool-constraint"
+      ],
+      "enabled": false
     }
   ]
 }
