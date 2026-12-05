@@ -15,10 +15,11 @@
   "lockFileMaintenance": {
     "enabled": true,
     "automerge": false,
+    "updateNotScheduled": false,
     "schedule": [
-      "* * 4-5 * *"
+      "* 0-7 4 * *"
     ],
-    "rebaseWhen": "conflicted",
+    "rebaseWhen": "behind-base-branch",
     "prConcurrentLimit": 0
   },
   "packageRules": [
