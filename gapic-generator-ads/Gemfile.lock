@@ -3,7 +3,7 @@ PATH
   specs:
     gapic-generator (0.55.0)
       actionpack (~> 8.0)
-      bigdecimal (~> 3.0)
+      bigdecimal (>= 3.0, < 5)
       google-cloud-common (~> 1.2)
       google-protobuf (~> 4.32)
       google-style (~> 1.32.0)
@@ -108,7 +108,7 @@ GEM
       method_source (~> 1.0)
       reline (>= 0.6.0)
     racc (1.8.1)
-    rack (3.2.8)
+    rack (3.2.9)
     rack-session (2.1.2)
       base64 (>= 0.1.0)
       rack (>= 3.0.0)
