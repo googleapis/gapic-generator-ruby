@@ -123,13 +123,12 @@ gapic_generator_ruby_repositories()
 ##
 # showcase for vanilla examples
 #
-_gapic_showcase_commit = "0b27eb4aa1930f018c49fa5dba4812809149068d"
-_gapic_showcase_sha256 = "1a3688298582584405fa68688f09d14b407896bc91cb0ea57783f763c11504b3"
+_gapic_showcase_version = "0.28.4"
+_gapic_showcase_sha256 = "021298805620fa9ce93166ef70e38b839daf9f07e731e6010aa6fb5904291fb4"
 http_archive(
     name = "com_gapic_showcase",
     sha256 = _gapic_showcase_sha256,
-    strip_prefix = "gapic-showcase-%s" % _gapic_showcase_commit,
-    urls = ["https://github.com/googleapis/gapic-showcase/archive/%s.zip" % _gapic_showcase_commit],
+    urls = ["https://github.com/googleapis/gapic-showcase/releases/download/v%s/gapic-showcase-%s-protos.tar.gz" % (_gapic_showcase_version, _gapic_showcase_version)],
 )
 
 ##
