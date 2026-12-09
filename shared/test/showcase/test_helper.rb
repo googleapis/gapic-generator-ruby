@@ -22,7 +22,7 @@ require "openssl"
 require "tmpdir"
 
 # @private
-GAPIC_SHOWCASE_VERSION = "0.44.2"
+GAPIC_SHOWCASE_VERSION = "0.45.0"
 
 # @private
 SHOWCASE_PORT = 7469
@@ -289,6 +289,13 @@ class ShowcaseTest < Minitest::Test
   def self.channel_credentials ca_path = @showcase_ca_path
     return GRPC::Core::ChannelCredentials.new if ca_path.nil?
     GRPC::Core::ChannelCredentials.new File.read ca_path
+  end
+
+  # Root directory of the generated Showcase client library under test.
+  #
+  # @return [String]
+  def self.showcase_library
+    @showcase_library
   end
 
   @showcase_id = begin
