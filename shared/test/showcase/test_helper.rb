@@ -22,7 +22,7 @@ require "openssl"
 require "tmpdir"
 
 # @private
-GAPIC_SHOWCASE_VERSION = "0.44.2"
+GAPIC_SHOWCASE_VERSION = "0.45.0"
 
 # @private
 SHOWCASE_PORT = 7469

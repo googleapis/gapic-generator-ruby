@@ -14,6 +14,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+require "json"
+require "rbconfig"
 require "test_helper"
 require "google/showcase/v1beta1/echo"
 # Explicit: gapic-common loads GRPC::Core but not grpc/version.rb, so
@@ -22,7 +24,8 @@ require "grpc"
 
 ##
 # Verifies that generated Ruby clients negotiate post-quantum hybrid key
-# exchange with the Showcase server.
+# exchange by default, and pure post-quantum key exchange (ML-KEM-1024) when
+# opted in via OPENSSL_CONF, with the Showcase server.
 #
 # Ruby never performs the key exchange itself: the gRPC transport delegates to
 # the BoringSSL build vendored inside the grpc gem, and the REST transport
@@ -58,6 +61,39 @@ class PqcTest < ShowcaseTest
   # IANA codepoints for X25519 and secp256r1. Passed to --tls-groups to strip
   # every post-quantum group from the server's preferences.
   CLASSICAL_ONLY_CODEPOINTS = "0x001d,0x0017"
+
+  # Pure post-quantum ML-KEM-1024 group name and IANA codepoint (0x0202 / 514).
+  # OpenSSL >= 3.5 implements MLKEM1024 but leaves it off by default; REST
+  # applications opt in via OPENSSL_CONF (Groups = MLKEM1024).
+  #
+  # gRPC opt-in is not yet testable in Ruby: gRPC C-core supports selecting
+  # groups via grpc_tls_credentials_options_set_key_exchange_groups
+  # (GRPC_TLS_GROUP_MLKEM1024 since 1.85), but Ruby's ChannelCredentials only
+  # binds grpc_ssl_credentials_create (which takes no TLS options), and its
+  # vendored BoringSSL ignores OPENSSL_CONF. Only the negative default-rejection
+  # case is therefore tested for gRPC.
+  MLKEM1024_GROUP = "MLKEM1024"
+  MLKEM1024_CODEPOINT = "0x0202"
+
+  # Subprocess probe script that issues a single Echo REST call and prints the
+  # response headers as JSON. Runs in a fresh interpreter so OPENSSL_CONF is
+  # read during OpenSSL initialization.
+  REST_PROBE_SCRIPT = <<~'RUBY'
+    require "bundler/setup" if ENV["BUNDLE_GEMFILE"]
+    require "json"
+    require "google/showcase/v1beta1/echo"
+
+    client = Google::Showcase::V1beta1::Echo::Rest::Client.new do |config|
+      config.endpoint = ARGV[0]
+      config.credentials = :this_channel_is_insecure
+    end
+    headers = nil
+    response = client.echo(content: "pqc probe") do |_result, operation|
+      headers = operation.underlying_op.headers
+    end
+    raise "unexpected echo response: #{response.content.inspect}" unless response.content == "pqc probe"
+    puts JSON.generate(headers.to_h)
+  RUBY
 
   # grpc 1.83 is the first release whose vendored BoringSSL offers X25519MLKEM768.
   MINIMUM_GRPC_VERSION = Gem::Version.new "1.83.0"
@@ -119,6 +155,41 @@ class PqcTest < ShowcaseTest
       assert_advertises_pqc headers, "REST" if REST_OPENSSL_SUPPORTS_PQC
       assert_equal CLASSICAL_GROUP, headers[NEGOTIATED_GROUP_HEADER],
                    "REST client failed to fall back to classical key exchange"
+    end
+  end
+
+  def test_grpc_rejects_mlkem1024_without_opt_in
+    assert_grpc_pqc_capable
+    with_showcase_tls_groups MLKEM1024_CODEPOINT do |port, ca_path|
+      error = assert_raises ::GRPC::Unavailable do
+        grpc_echo_client_for(port, ca_path).echo content: "pqc probe"
+      end
+      assert_match(/handshake/i, error.message,
+                   "Expected TLS handshake failure against ML-KEM-1024-only server without opt-in")
+    end
+  end
+
+  def test_rest_rejects_mlkem1024_without_opt_in
+    with_showcase_tls_groups MLKEM1024_CODEPOINT do |port|
+      error = assert_raises ::Gapic::Rest::Error do
+        rest_echo_client_for(port).echo content: "pqc probe"
+      end
+      assert_match(/handshake/i, error.message,
+                   "Expected TLS handshake failure against ML-KEM-1024-only server without opt-in")
+    end
+  end
+
+  def test_rest_negotiates_mlkem1024_with_opt_in
+    assert_rest_pqc_capable
+    skip "ML-KEM-1024 requires OpenSSL >= #{MINIMUM_REST_OPENSSL_VERSION}" unless REST_OPENSSL_SUPPORTS_PQC
+
+    with_showcase_tls_groups MLKEM1024_CODEPOINT do |port, ca_path|
+      headers = rest_tls_headers_with_openssl_groups port, ca_path, MLKEM1024_GROUP
+
+      assert_includes offered_groups(headers), MLKEM1024_GROUP,
+                      "REST client with OPENSSL_CONF opt-in did not advertise #{MLKEM1024_GROUP}"
+      assert_equal MLKEM1024_GROUP, headers[NEGOTIATED_GROUP_HEADER],
+                   "REST client with OPENSSL_CONF opt-in failed to negotiate #{MLKEM1024_GROUP}"
     end
   end
 
@@ -206,6 +277,56 @@ class PqcTest < ShowcaseTest
   end
 
   ##
+  # Runs an Echo REST call in an isolated Ruby subprocess configured with
+  # OPENSSL_CONF requesting the given TLS key exchange groups, and returns the
+  # server-observed TLS metadata headers.
+  #
+  # OpenSSL reads OPENSSL_CONF once when libcrypto initializes, so opting into
+  # ML-KEM-1024 requires a fresh process with OPENSSL_CONF set before OpenSSL
+  # loads.
+  #
+  # @param port [Integer]
+  # @param ca_path [String] CA certificate minted by the Showcase server.
+  # @param groups [String] OpenSSL Groups value (e.g. "MLKEM1024").
+  # @return [Hash{String=>String}]
+  def rest_tls_headers_with_openssl_groups port, ca_path, groups
+    lib_dir = File.join ShowcaseTest.instance_variable_get(:@showcase_library), "lib"
+    Dir.mktmpdir "pqc-openssl-" do |dir|
+      conf_path = write_openssl_groups_conf dir, groups
+      env = { "OPENSSL_CONF" => conf_path, "SSL_CERT_FILE" => ca_path }
+      stdout, stderr, status = Open3.capture3(
+        env, RbConfig.ruby, "-I", lib_dir, "-e", REST_PROBE_SCRIPT, "https://localhost:#{port}"
+      )
+      assert status.success?, "REST probe subprocess failed (status #{status.exitstatus}): #{stderr}"
+      normalize_headers JSON.parse(stdout)
+    end
+  end
+
+  ##
+  # Writes a minimal OpenSSL configuration file enabling the requested TLS
+  # key exchange groups in the system_default SSL section.
+  #
+  # @param dir [String] Temporary directory for the config file.
+  # @param groups [String] OpenSSL Groups value (e.g. "MLKEM1024").
+  # @return [String] Path to the written OpenSSL config file.
+  def write_openssl_groups_conf dir, groups
+    conf_path = File.join dir, "openssl.cnf"
+    File.write conf_path, <<~CONF
+      openssl_conf = openssl_init
+
+      [openssl_init]
+      ssl_conf = ssl_sect
+
+      [ssl_sect]
+      system_default = system_default_sect
+
+      [system_default_sect]
+      Groups = #{groups}
+    CONF
+    conf_path
+  end
+
+  ##
   # Flattens gRPC metadata and Faraday headers into a single case-insensitive
   # string map, asserting that the TLS metadata is present at all. Absent
   # headers mean the request never traversed TLS, which would silently turn
@@ -238,6 +359,21 @@ class PqcTest < ShowcaseTest
   end
 
   ##
+  # Fails when SHOWCASE_REQUIRE_REST_PQC is set on a host whose OpenSSL predates
+  # ML-KEM support, preventing a base-image regression from silently downgrading
+  # REST PQC assertions.
+  #
+  # @return [void]
+  def assert_rest_pqc_capable
+    return unless REQUIRE_REST_PQC
+
+    assert REST_OPENSSL_SUPPORTS_PQC,
+           "SHOWCASE_REQUIRE_REST_PQC is set but the host provides " \
+           "#{OpenSSL::OPENSSL_LIBRARY_VERSION}; post-quantum key exchange " \
+           "requires OpenSSL >= #{MINIMUM_REST_OPENSSL_VERSION}"
+  end
+
+  ##
   # Asserts on the key exchange the server negotiated for a REST call.
   #
   # The gRPC transport carries its own BoringSSL inside the grpc gem, so it can
@@ -251,12 +387,7 @@ class PqcTest < ShowcaseTest
   # @param headers [Hash{String=>String}]
   # @return [void]
   def assert_rest_key_exchange headers
-    if REQUIRE_REST_PQC
-      assert REST_OPENSSL_SUPPORTS_PQC,
-             "SHOWCASE_REQUIRE_REST_PQC is set but the host provides " \
-             "#{OpenSSL::OPENSSL_LIBRARY_VERSION}; post-quantum key exchange " \
-             "requires OpenSSL >= #{MINIMUM_REST_OPENSSL_VERSION}"
-    end
+    assert_rest_pqc_capable
 
     if REST_OPENSSL_SUPPORTS_PQC
       assert_advertises_pqc headers, "REST"
