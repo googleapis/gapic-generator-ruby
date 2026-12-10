@@ -156,8 +156,9 @@ To run the tests, execute this in the repo:
 $ toys ci
 ```
 
-Note that the functional tests require Docker because they involve spinning up
-a temporary service for a generated client to talk to.
+Note that the showcase functional tests automatically download and run a local
+[GAPIC Showcase](https://github.com/googleapis/gapic-showcase) server binary
+(Docker is not required).
 
 ### Updating golden outputs
 
