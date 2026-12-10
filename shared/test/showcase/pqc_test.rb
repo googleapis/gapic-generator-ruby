@@ -63,8 +63,15 @@ class PqcTest < ShowcaseTest
   CLASSICAL_ONLY_CODEPOINTS = "0x001d,0x0017"
 
   # Pure post-quantum ML-KEM-1024 group name and IANA codepoint (0x0202 / 514).
-  # OpenSSL >= 3.5 implements MLKEM1024 but leaves it off by default; applications
-  # opt in via OPENSSL_CONF (Groups = MLKEM1024).
+  # OpenSSL >= 3.5 implements MLKEM1024 but leaves it off by default; REST
+  # applications opt in via OPENSSL_CONF (Groups = MLKEM1024).
+  #
+  # gRPC opt-in is not yet testable in Ruby: gRPC C-core supports selecting
+  # groups via grpc_tls_credentials_options_set_key_exchange_groups
+  # (GRPC_TLS_GROUP_MLKEM1024 since 1.85), but Ruby's ChannelCredentials only
+  # binds grpc_ssl_credentials_create (which takes no TLS options), and its
+  # vendored BoringSSL ignores OPENSSL_CONF. Only the negative default-rejection
+  # case is therefore tested for gRPC.
   MLKEM1024_GROUP = "MLKEM1024"
   MLKEM1024_CODEPOINT = "0x0202"
 
@@ -148,6 +155,17 @@ class PqcTest < ShowcaseTest
       assert_advertises_pqc headers, "REST" if REST_OPENSSL_SUPPORTS_PQC
       assert_equal CLASSICAL_GROUP, headers[NEGOTIATED_GROUP_HEADER],
                    "REST client failed to fall back to classical key exchange"
+    end
+  end
+
+  def test_grpc_rejects_mlkem1024_without_opt_in
+    assert_grpc_pqc_capable
+    with_showcase_tls_groups MLKEM1024_CODEPOINT do |port, ca_path|
+      error = assert_raises ::GRPC::Unavailable do
+        grpc_echo_client_for(port, ca_path).echo content: "pqc probe"
+      end
+      assert_match(/handshake/i, error.message,
+                   "Expected TLS handshake failure against ML-KEM-1024-only server without opt-in")
     end
   end
 
@@ -272,7 +290,7 @@ class PqcTest < ShowcaseTest
   # @param groups [String] OpenSSL Groups value (e.g. "MLKEM1024").
   # @return [Hash{String=>String}]
   def rest_tls_headers_with_openssl_groups port, ca_path, groups
-    lib_dir = File.join ShowcaseTest.showcase_library, "lib"
+    lib_dir = File.join ShowcaseTest.instance_variable_get(:@showcase_library), "lib"
     Dir.mktmpdir "pqc-openssl-" do |dir|
       conf_path = write_openssl_groups_conf dir, groups
       env = { "OPENSSL_CONF" => conf_path, "SSL_CERT_FILE" => ca_path }

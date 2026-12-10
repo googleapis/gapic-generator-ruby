@@ -291,13 +291,6 @@ class ShowcaseTest < Minitest::Test
     GRPC::Core::ChannelCredentials.new File.read ca_path
   end
 
-  # Root directory of the generated Showcase client library under test.
-  #
-  # @return [String]
-  def self.showcase_library
-    @showcase_library
-  end
-
   @showcase_id = begin
     server_id = nil
     if gapic_showcase_running?
