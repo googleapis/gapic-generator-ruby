@@ -22,9 +22,7 @@ class <%= service.operations_name %>
   # @return [<%= service.operations_name %>::Configuration]
   #
   def self.configure
-    @configure ||= <%= service.operations_name %>::Configuration.new
-    yield @configure if block_given?
-    @configure
+<%= indent render(partial: "service/client/self_configure", locals: { service: service, config_class: service.operations_name }), 4 %>
   end
 
   ##
