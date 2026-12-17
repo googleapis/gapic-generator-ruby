@@ -23,5 +23,5 @@ Gem::Specification.new do |gem|
 
   gem.required_ruby_version = ">= 3.2"
 
-  gem.add_dependency "gapic-common", "~> 1.6"
+  gem.add_dependency "gapic-common", "~> 1.6", ">= 1.6.4"
 end

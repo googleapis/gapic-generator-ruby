@@ -180,4 +180,10 @@ class GemPresenterTest < PresenterTest
     assert_includes presenter_param.dependencies[GAPIC_COMMON_NAME], "< 2.a"
     assert_includes presenter_param.dependencies[GAPIC_COMMON_NAME], ">= 0.4.1"
   end
+
+  def test_gem_dependencies_default_gapic_common
+    presenter = Gapic::Presenters::GemPresenter.new api(:testing)
+
+    assert_equal ["~> 1.6", ">= 1.6.4"], presenter.dependencies[GAPIC_COMMON_NAME]
+  end
 end
