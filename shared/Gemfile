@@ -11,9 +11,11 @@ gem "gapic-generator-cloud", path: "../gapic-generator-cloud"
 gem "google-cloud-location", ">= 0.4", "< 2.a"
 gem "google-iam-v1", ">= 0.4", "< 2.a"
 
-# The showcase test loads the generated library from $LOAD_PATH, so its gemspec
-# floor is not enforced. Resumable upload needs ::Gapic::ResumableUpload (1.5+).
-gem "gapic-common", "~> 1.6"
+# The showcase and vision tests load the generated libraries from $LOAD_PATH, so
+# their gemspec floors are not enforced. Resumable upload needs
+# ::Gapic::ResumableUpload (1.5+), and the vision Operations tests need
+# ::Gapic::Config::PassThrough (1.6.4+).
+gem "gapic-common", "~> 1.6", ">= 1.6.4"
 
 gem "grpc-tools", ">= 1.60.0", "< 1.86.1"
 gem "minitest", "~> 5.16"
