@@ -1,4 +1,5 @@
 <%- assert_locals service -%>
+<%- config_class ||= nil -%>
 @configure ||= begin
   namespace = <%= service.namespace.split("::").reject(&:empty?).inspect %>
   parent_config = while namespace.any?
@@ -7,9 +8,15 @@
                     break parent_const.configure if parent_const.respond_to? :configure
                     namespace.pop
                   end
+<%- if config_class -%>
+  # Skip legacy parent configs that define endpoint without universe_domain support.
+  parent_config = nil if parent_config.respond_to?(:endpoint) && !parent_config.respond_to?(:universe_domain)
+  <%= config_class %>::Configuration.new parent_config
+<%- else -%>
   default_config = <%= service.client_name %>::Configuration.new parent_config
   <%= render partial: "service/client/self_configure_defaults", locals: {service: service} %>
   default_config
+<%- end -%>
 end
 yield @configure if block_given?
 @configure

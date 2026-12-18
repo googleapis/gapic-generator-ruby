@@ -1,9 +1,14 @@
 <%- assert_locals service -%>
 <%- method_service ||= service -%>
+<%- config_class ||= nil -%>
+<%- if config_class -%>
+@configure ||= <%= config_class %>::Configuration.new
+<%- else -%>
 @configure ||= begin
   default_config = <%= service.client_name %>::Configuration.new
   <%= render partial: "service/client/self_configure_defaults", locals: {service: service} %>
   default_config
 end
+<%- end -%>
 yield @configure if block_given?
 @configure

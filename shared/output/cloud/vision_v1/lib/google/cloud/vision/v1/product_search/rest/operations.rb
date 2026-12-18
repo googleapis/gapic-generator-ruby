@@ -44,7 +44,18 @@ module Google
               # @return [Operations::Configuration]
               #
               def self.configure
-                @configure ||= Operations::Configuration.new
+                @configure ||= begin
+                  namespace = ["Google", "Cloud", "Vision", "V1"]
+                  parent_config = while namespace.any?
+                                    parent_name = namespace.join "::"
+                                    parent_const = const_get parent_name
+                                    break parent_const.configure if parent_const.respond_to? :configure
+                                    namespace.pop
+                                  end
+                  # Skip legacy parent configs that define endpoint without universe_domain support.
+                  parent_config = nil if parent_config.respond_to?(:endpoint) && !parent_config.respond_to?(:universe_domain)
+                  Operations::Configuration.new parent_config
+                end
                 yield @configure if block_given?
                 @configure
               end
